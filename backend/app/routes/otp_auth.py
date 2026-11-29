@@ -35,7 +35,8 @@
 #     password: Optional[str] = Field(None, min_length=6, max_length=128)
 #     fullName: Optional[str] = None
 #     name: Optional[str] = None
-# #     country: Optional[str] = "India"
+#     email: Optional[str] = None
+#     country: Optional[str] = "India"
 #     city: Optional[str] = None
 #     pincode: Optional[str] = None
 #     gender: Optional[str] = None
@@ -354,7 +355,7 @@
 #         full_name = (data.fullName or data.name or "User").strip()
 #         user_id = secrets.token_hex(8)
 #         digits = _digits_only(mobile)
-#         email = f"{digits}@otp.local"  # internal placeholder, never shown
+#         email = (data.email or f"{digits}@otp.local").strip().lower()
 #         want_to = data.want_to or "finder"
 #         password_hashed = hash_password(plain)
 #
@@ -424,7 +425,7 @@
 #         u = dict(user)
 #
 #     token = create_access_token(
-#         data={"sub": u["id"]}
+#         data={"sub": u["id"], "email": u.get("email")}
 #     )
 #     return {
 #         "access_token": token,
@@ -484,6 +485,7 @@ class OtpVerifyRequest(BaseModel):
     # signup profile (optional)
     fullName: Optional[str] = None
     name: Optional[str] = None
+    email: Optional[str] = None
     country: Optional[str] = "India"
     city: Optional[str] = None
     pincode: Optional[str] = None
@@ -684,6 +686,7 @@ def _user_payload(u: dict) -> dict:
         "account_id": u["id"],
         "fullName": name,
         "name": name,
+        "email": u.get("email"),
         "mobile": u.get("mobile"),
         "want_to": u.get("want_to"),
         "role": u.get("want_to"),
@@ -810,7 +813,7 @@ async def otp_verify(data: OtpVerifyRequest, request: Request):
         ).bind(password_hashed, u["id"]).run()
 
         token = create_access_token(
-            data={"sub": u["id"]}
+            data={"sub": u["id"], "email": u.get("email")}
         )
         return {
             "message": "Password updated successfully",
@@ -827,7 +830,7 @@ async def otp_verify(data: OtpVerifyRequest, request: Request):
             raise HTTPException(status_code=404, detail="User not found")
 
         token = create_access_token(
-            data={"sub": u["id"]}
+            data={"sub": u["id"], "email": u.get("email")}
         )
         return {
             "access_token": token,
@@ -851,7 +854,7 @@ async def otp_verify(data: OtpVerifyRequest, request: Request):
     full_name = (data.fullName or data.name or "User").strip()
     user_id = secrets.token_hex(8)
     digits = _digits_only(mobile)
-    email = f"{digits}@otp.local"  # internal placeholder, never shown
+    email = (data.email or f"{digits}@otp.local").strip().lower()
     want_to = data.want_to or "finder"
     password_hashed = hash_password(plain)
 
@@ -921,7 +924,7 @@ async def otp_verify(data: OtpVerifyRequest, request: Request):
         u["full_name"] = full_name
 
     token = create_access_token(
-        data={"sub": u["id"]}
+        data={"sub": u["id"], "email": u.get("email")}
     )
     return {
         "access_token": token,

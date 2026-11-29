@@ -2,7 +2,6 @@ from fastapi import APIRouter, Request, Depends, HTTPException, status, Query
 from models.user import ProfileUpdate
 from utils.security import decode_access_token
 import json
-from utils.service_types import clean_category
 import uuid
 
 router = APIRouter()
@@ -132,7 +131,6 @@ def _normalize_service(item, index: int = 0) -> dict:
         "id": sid,
         "name": name,
         "title": name,
-        "category": clean_category(d.get("category")),
         "price": price,
         "duration": duration,
         "locations": locations,
