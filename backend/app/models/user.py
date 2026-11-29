@@ -78,8 +78,6 @@
 #     interests: Optional[List[str]] = None
 #     available_time: Optional[Dict[str, Any]] = None
 #     availableTime: Optional[Dict[str, Any]] = None
-#     time_slots: Optional[List[Any]] = None
-#     timeSlots: Optional[List[Any]] = None
 #
 #
 # class ProfileUpdate(BaseModel):
@@ -202,8 +200,6 @@
 #     interests: Optional[List[str]] = None
 #     available_time: Optional[Dict[str, Any]] = None
 #     availableTime: Optional[Dict[str, Any]] = None
-#     time_slots: Optional[List[Any]] = None
-#     timeSlots: Optional[List[Any]] = None
 #
 #
 # class CompanionServicesReplace(BaseModel):
@@ -288,8 +284,6 @@ class ServiceItem(BaseModel):
     interests: Optional[List[str]] = None
     available_time: Optional[Dict[str, Any]] = None
     availableTime: Optional[Dict[str, Any]] = None
-    time_slots: Optional[List[Any]] = None
-    timeSlots: Optional[List[Any]] = None
 
 
 class ProfileUpdate(BaseModel):
@@ -412,8 +406,6 @@ class CompanionServiceItem(BaseModel):
     interests: Optional[List[str]] = None
     available_time: Optional[Dict[str, Any]] = None
     availableTime: Optional[Dict[str, Any]] = None
-    time_slots: Optional[List[Any]] = None
-    timeSlots: Optional[List[Any]] = None
 
 
 class CompanionServicesReplace(BaseModel):
