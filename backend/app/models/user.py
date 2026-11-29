@@ -284,6 +284,8 @@ class ServiceItem(BaseModel):
     interests: Optional[List[str]] = None
     available_time: Optional[Dict[str, Any]] = None
     availableTime: Optional[Dict[str, Any]] = None
+    is_available: Optional[bool] = None
+    isAvailable: Optional[bool] = None
 
 
 class ProfileUpdate(BaseModel):
@@ -406,6 +408,8 @@ class CompanionServiceItem(BaseModel):
     interests: Optional[List[str]] = None
     available_time: Optional[Dict[str, Any]] = None
     availableTime: Optional[Dict[str, Any]] = None
+    is_available: Optional[bool] = None
+    isAvailable: Optional[bool] = None
 
 
 class CompanionServicesReplace(BaseModel):

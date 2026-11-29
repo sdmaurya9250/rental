@@ -77,6 +77,22 @@ def _norm_location_names(raw, preferred: list) -> list:
     return names
 
 
+def _to_bool(v, default: bool = True) -> bool:
+    """Per-service availability flag; missing/blank means available."""
+    if v is None:
+        return default
+    if isinstance(v, bool):
+        return v
+    if isinstance(v, (int, float)):
+        return v != 0
+    t = str(v).strip().lower()
+    if t in ("0", "false", "no", "off", "n", "unavailable", "not_available"):
+        return False
+    if t in ("1", "true", "yes", "on", "y", "available"):
+        return True
+    return default
+
+
 def _normalize_service(item, index: int = 0) -> dict:
     if hasattr(item, "model_dump"):
         d = item.model_dump()
@@ -118,6 +134,10 @@ def _normalize_service(item, index: int = 0) -> dict:
     if not isinstance(available_time, dict):
         available_time = {}
 
+    is_available = _to_bool(
+        d.get("is_available") if d.get("is_available") is not None else d.get("isAvailable")
+    )
+
     return {
         "id": sid,
         "name": name,
@@ -129,6 +149,8 @@ def _normalize_service(item, index: int = 0) -> dict:
         "interests": interests,
         "available_time": available_time,
         "availableTime": available_time,
+        "is_available": is_available,
+        "isAvailable": is_available,
     }
 
 
