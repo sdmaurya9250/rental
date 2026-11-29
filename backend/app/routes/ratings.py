@@ -272,16 +272,15 @@ async def _create_rating(
             detail="You can only rate completed bookings",
         )
 
-    # Both sides can rate each other, once each.
-    if from_user_id not in (booking["customer_id"], booking["rent_person_id"]):
+    if booking["customer_id"] != from_user_id:
         raise HTTPException(
             status_code=403,
-            detail="Only people in this booking can rate it",
+            detail="Only the customer can rate this booking",
         )
 
     existing = await db.prepare(
-        "SELECT id FROM ratings WHERE booking_id = ? AND from_user_id = ?"
-    ).bind(booking_id, from_user_id).first()
+        "SELECT id FROM ratings WHERE booking_id = ?"
+    ).bind(booking_id).first()
 
     if existing:
         raise HTTPException(
@@ -289,11 +288,7 @@ async def _create_rating(
             detail="You already rated this booking",
         )
 
-    to_user_id = (
-        booking["rent_person_id"]
-        if from_user_id == booking["customer_id"]
-        else booking["customer_id"]
-    )
+    to_user_id = booking["rent_person_id"]
     msg = (message or "").strip() or None
     rating_id = secrets.token_hex(8)
 

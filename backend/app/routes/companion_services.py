@@ -4,7 +4,6 @@ from pydantic import BaseModel, Field
 from typing import Optional, List, Any
 import secrets
 import json
-from utils.service_types import clean_category
 
 router = APIRouter()
 
@@ -32,7 +31,6 @@ class CompanionServiceItem(BaseModel):
     price: int = Field(..., ge=0)
     duration: Optional[str] = "1 hr"
     title: Optional[str] = None
-    category: Optional[str] = None
     locations: Optional[List[str]] = None
     preferred_locations: Optional[List[PreferredLocation]] = None
     # per-service
@@ -195,7 +193,6 @@ def _normalize_item(item: dict | CompanionServiceItem, index: int = 0) -> dict:
         "id": sid,
         "name": name,
         "title": name,
-        "category": clean_category(d.get("category")),
         "price": price,
         "duration": duration,
         "locations": locations,
