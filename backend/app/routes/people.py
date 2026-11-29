@@ -125,14 +125,6 @@
 # # #             if not isinstance(available_time, dict):
 # # #                 available_time = {}
 # # #
-# # #             time_slots = item.get("time_slots") or item.get("timeSlots") or []
-# # #             if isinstance(time_slots, str):
-# # #                 try:
-# # #                     time_slots = json.loads(time_slots)
-# # #                 except Exception:
-# # #                     time_slots = []
-# # #             if not isinstance(time_slots, list):
-# # #                 time_slots = []
 # # #         else:
 # # #             name = str(item)
 # # #             price = int(fallback_price)
@@ -142,7 +134,6 @@
 # # #             locations = []
 # # #             interests = []
 # # #             available_time = {}
-# # #             time_slots = []
 # # #
 # # #         result.append({
 # # #             "id": sid,
@@ -155,8 +146,6 @@
 # # #             "interests": interests,
 # # #             "available_time": available_time,
 # # #             "availableTime": available_time,
-# # #             "time_slots": time_slots,
-# # #             "timeSlots": time_slots,
 # # #         })
 # # #
 # # #     if not result:
@@ -166,8 +155,6 @@
 # # #             "interests": [],
 # # #             "available_time": {},
 # # #             "availableTime": {},
-# # #             "time_slots": [],
-# # #             "timeSlots": [],
 # # #         }
 # # #         result = [
 # # #             {
@@ -657,14 +644,6 @@
 # #             if not isinstance(available_time, dict):
 # #                 available_time = {}
 # #
-# #             time_slots = item.get("time_slots") or item.get("timeSlots") or []
-# #             if isinstance(time_slots, str):
-# #                 try:
-# #                     time_slots = json.loads(time_slots)
-# #                 except Exception:
-# #                     time_slots = []
-# #             if not isinstance(time_slots, list):
-# #                 time_slots = []
 # #         else:
 # #             name = str(item)
 # #             price = int(fallback_price)
@@ -674,7 +653,6 @@
 # #             locations = []
 # #             interests = []
 # #             available_time = {}
-# #             time_slots = []
 # #
 # #         result.append({
 # #             "id": sid,
@@ -687,8 +665,6 @@
 # #             "interests": interests,
 # #             "available_time": available_time,
 # #             "availableTime": available_time,
-# #             "time_slots": time_slots,
-# #             "timeSlots": time_slots,
 # #         })
 # #
 # #     if not result:
@@ -698,8 +674,6 @@
 # #             "interests": [],
 # #             "available_time": {},
 # #             "availableTime": {},
-# #             "time_slots": [],
-# #             "timeSlots": [],
 # #         }
 # #         result = [
 # #             {
@@ -1191,14 +1165,6 @@
 #             if not isinstance(available_time, dict):
 #                 available_time = {}
 #
-#             time_slots = item.get("time_slots") or item.get("timeSlots") or []
-#             if isinstance(time_slots, str):
-#                 try:
-#                     time_slots = json.loads(time_slots)
-#                 except Exception:
-#                     time_slots = []
-#             if not isinstance(time_slots, list):
-#                 time_slots = []
 #         else:
 #             name = str(item)
 #             price = int(fallback_price or 0)
@@ -1208,7 +1174,6 @@
 #             locations = []
 #             interests = []
 #             available_time = {}
-#             time_slots = []
 #
 #         result.append({
 #             "id": sid,
@@ -1221,8 +1186,6 @@
 #             "interests": interests,
 #             "available_time": available_time,
 #             "availableTime": available_time,
-#             "time_slots": time_slots,
-#             "timeSlots": time_slots,
 #         })
 #
 #     # Empty → [] (no fake default services)
@@ -1688,14 +1651,6 @@ def _normalize_services(raw_services, fallback_price=0):
             if not isinstance(available_time, dict):
                 available_time = {}
 
-            time_slots = item.get("time_slots") or item.get("timeSlots") or []
-            if isinstance(time_slots, str):
-                try:
-                    time_slots = json.loads(time_slots)
-                except Exception:
-                    time_slots = []
-            if not isinstance(time_slots, list):
-                time_slots = []
         else:
             name = str(item)
             price = int(fallback_price or 0)
@@ -1705,7 +1660,6 @@ def _normalize_services(raw_services, fallback_price=0):
             locations = []
             interests = []
             available_time = {}
-            time_slots = []
 
         result.append({
             "id": sid,
@@ -1718,8 +1672,6 @@ def _normalize_services(raw_services, fallback_price=0):
             "interests": interests,
             "available_time": available_time,
             "availableTime": available_time,
-            "time_slots": time_slots,
-            "timeSlots": time_slots,
         })
 
     return result

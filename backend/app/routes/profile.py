@@ -118,15 +118,6 @@ def _normalize_service(item, index: int = 0) -> dict:
     if not isinstance(available_time, dict):
         available_time = {}
 
-    time_slots = d.get("time_slots") or d.get("timeSlots") or []
-    if isinstance(time_slots, str):
-        try:
-            time_slots = json.loads(time_slots)
-        except Exception:
-            time_slots = []
-    if not isinstance(time_slots, list):
-        time_slots = []
-
     return {
         "id": sid,
         "name": name,
@@ -138,8 +129,6 @@ def _normalize_service(item, index: int = 0) -> dict:
         "interests": interests,
         "available_time": available_time,
         "availableTime": available_time,
-        "time_slots": time_slots,
-        "timeSlots": time_slots,
     }
 
 
