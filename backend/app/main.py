@@ -90,6 +90,7 @@ from routes.response_rate import router as response_rate_router
 from routes.payments import router as payments_router
 from routes.otp_auth import router as otp_auth_router
 from routes.whatsapp_webhook import router as whatsapp_webhook_router
+from routes.safety import router as safety_router
 
 app = FastAPI(title="RentPeople API", version="1.0.0")
 
@@ -129,6 +130,7 @@ app.include_router(booking_stats_router, prefix="/api", tags=["BookingStats"])
 app.include_router(response_rate_router, prefix="/api", tags=["ResponseRate"])
 app.include_router(payments_router, prefix="/api", tags=["Payments"])
 app.include_router(whatsapp_webhook_router, prefix="/api", tags=["WhatsApp"])
+app.include_router(safety_router, prefix="/api", tags=["Safety"])
 
 
 class Default(WorkerEntrypoint):
