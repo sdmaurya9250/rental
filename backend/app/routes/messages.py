@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Request, Depends, HTTPException, status
 from models.user import MessageCreate
+from routes.safety import is_blocked
 from routes.profile import get_current_user
 import secrets
 
@@ -206,6 +207,9 @@ async def send_message(
 
     if not receiver_id:
         raise HTTPException(status_code=400, detail="receiver_id or to_user_id is required")
+
+    if await is_blocked(db, sender_id, receiver_id):
+        raise HTTPException(status_code=403, detail="You cannot message this person")
 
     if not content:
         raise HTTPException(status_code=400, detail="Message cannot be empty")

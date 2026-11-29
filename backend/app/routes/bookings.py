@@ -8,15 +8,17 @@ from typing import Optional
 import secrets
 import random
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from utils.booking_rules import find_service, validate_venue
+from routes.safety import is_blocked
 
 router = APIRouter()
 
 PLATFORM_FEE_RATE = 0.10  # 10%
 PENDING_EXPIRY_HOURS = 24     # unanswered request -> expired + refunded
 MAX_OTP_ATTEMPTS = 5          # wrong OTP tries per booking
+MIN_LEAD_MINUTES = 30         # same-day bookings allowed this far ahead
 REQUIRE_COMPANION_KYC = True  # companion must have verified ID
 
 class VerifyOtpRequest(BaseModel):
@@ -339,6 +341,8 @@ def _format_booking(row: dict, current_user_id: str) -> dict:
         "platform_fee_percent": 10,
         "total_amount": total_amount,
         "companion_earning": companion_earning,
+        "dispute_status": row.get("dispute_status") or "",
+        "cancelled_by": row.get("cancelled_by") or "",
         "special_requirements": row.get("special_requirements") or "",
         "customer_note": row.get("customer_note") or "",
         "rejection_message": row.get("rejection_message") or "",
@@ -386,6 +390,9 @@ async def create_booking(
 
     if data.rent_person_id == customer_id:
         raise HTTPException(status_code=400, detail="You cannot book yourself")
+
+    if await is_blocked(db, customer_id, data.rent_person_id):
+        raise HTTPException(status_code=403, detail="You cannot book this person")
 
     # Same key again = same booking. Protects against double taps and retries.
     key = (data.idempotency_key or "").strip() or None
@@ -436,6 +443,17 @@ async def create_booking(
         raise HTTPException(status_code=400, detail="This companion has not set a price for this service")
 
     validate_venue(data, service)
+
+    # Time must be in the future (IST). Same-day is allowed.
+    try:
+        start_dt = datetime.strptime(f"{data.booking_date} {data.start_time}", "%Y-%m-%d %H:%M")
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid date or time")
+    now_ist = datetime.utcnow() + timedelta(hours=5, minutes=30)
+    if start_dt < now_ist + timedelta(minutes=MIN_LEAD_MINUTES):
+        raise HTTPException(status_code=400, detail="Start time must be at least 30 minutes from now")
+    if start_dt > now_ist + timedelta(days=60):
+        raise HTTPException(status_code=400, detail="You can book up to 60 days ahead")
 
     price, platform_fee, total_amount, companion_earning = _calc_fees(
         round(rate * data.duration_minutes / 60.0)
@@ -527,6 +545,8 @@ async def create_booking(
 async def my_bookings(
     request: Request,
     current_user: dict = Depends(get_current_user),
+    limit: int = 30,
+    offset: int = 0,
 ):
     db = request.scope["env"].DB
     user_id = current_user["id"]
@@ -577,7 +597,15 @@ async def my_bookings(
         reverse=True,
     )
 
-    return {"bookings": bookings, "count": len(bookings)}
+    limit = max(1, min(limit, 100))
+    offset = max(0, offset)
+    page = bookings[offset:offset + limit]
+    return {
+        "bookings": page,
+        "count": len(page),
+        "total": len(bookings),
+        "has_more": offset + limit < len(bookings),
+    }
 
 @router.get("/bookings/{booking_id}")
 async def get_booking(
@@ -727,6 +755,9 @@ async def verify_booking_otp(
             status_code=400,
             detail="Booking must be approved before OTP verification",
         )
+
+    if (booking.get("dispute_status") or "") == "open":
+        raise HTTPException(status_code=400, detail="This booking is under review")
 
     attempts = int(booking.get("otp_attempts") or 0)
     if attempts >= MAX_OTP_ATTEMPTS:
@@ -895,8 +926,14 @@ async def cancel_booking(
     if booking["customer_id"] != user_id and booking["rent_person_id"] != user_id:
         raise HTTPException(status_code=403, detail="Not allowed")
 
-    if booking.get("status") in ("completed", "cancelled", "rejected"):
+    if booking.get("status") in ("completed", "cancelled", "rejected", "expired"):
         raise HTTPException(status_code=400, detail="Cannot cancel this booking")
+
+    if (booking.get("dispute_status") or "") == "open":
+        raise HTTPException(
+            status_code=400,
+            detail="This booking is under review and cannot be cancelled right now",
+        )
 
     prev_status = booking.get("status")
     pay = booking.get("payment_status") or ""
@@ -904,13 +941,14 @@ async def cancel_booking(
     await db.prepare(
         """
         UPDATE bookings
-        SET status = ?, cancellation_message = ?, payment_status = ?
+        SET status = ?, cancellation_message = ?, payment_status = ?, cancelled_by = ?
         WHERE id = ?
         """
     ).bind(
         "cancelled",
-        "Cancelled by user",
+        "Cancelled by " + ("finder" if user_id == booking["customer_id"] else "companion"),
         "refunded" if pay == "held" else pay,
+        user_id,
         booking_id,
     ).run()
 
