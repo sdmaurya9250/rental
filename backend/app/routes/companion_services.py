@@ -37,6 +37,12 @@ class CompanionServiceItem(BaseModel):
     interests: Optional[List[str]] = None
     available_time: Optional[Any] = None
     availableTime: Optional[Any] = None
+    is_available: Optional[bool] = None
+    isAvailable: Optional[bool] = None
+
+
+class CompanionServiceAvailability(BaseModel):
+    is_available: bool
 
 
 class CompanionServicesReplace(BaseModel):
@@ -112,6 +118,22 @@ def _norm_location_names(raw: Any, preferred: list) -> list:
     return names
 
 
+def _to_bool(v, default: bool = True) -> bool:
+    """Per-service availability flag; missing/blank means available."""
+    if v is None:
+        return default
+    if isinstance(v, bool):
+        return v
+    if isinstance(v, (int, float)):
+        return v != 0
+    t = str(v).strip().lower()
+    if t in ("0", "false", "no", "off", "n", "unavailable", "not_available"):
+        return False
+    if t in ("1", "true", "yes", "on", "y", "available"):
+        return True
+    return default
+
+
 # def _normalize_item(item: dict | CompanionServiceItem, index: int = 0) -> dict:
 #     if hasattr(item, "model_dump"):
 #         d = item.model_dump()
@@ -178,6 +200,10 @@ def _normalize_item(item: dict | CompanionServiceItem, index: int = 0) -> dict:
     if not isinstance(available_time, dict):
         available_time = {}
 
+    is_available = _to_bool(
+        d.get("is_available") if d.get("is_available") is not None else d.get("isAvailable")
+    )
+
     return {
         "id": sid,
         "name": name,
@@ -189,6 +215,8 @@ def _normalize_item(item: dict | CompanionServiceItem, index: int = 0) -> dict:
         "interests": interests,
         "available_time": available_time,
         "availableTime": available_time,
+        "is_available": is_available,
+        "isAvailable": is_available,
     }
 
 
@@ -306,6 +334,9 @@ async def update_service(
     for i, s in enumerate(services):
         if s["id"] == service_id:
             updated = _normalize_item(data, i)
+            if data.is_available is None and data.isAvailable is None:
+                updated["is_available"] = s["is_available"]
+                updated["isAvailable"] = s["is_available"]
             updated["id"] = service_id
             services[i] = updated
             found = True
@@ -319,6 +350,36 @@ async def update_service(
     return {
         "message": "Service updated",
         "service": next(s for s in services if s["id"] == service_id),
+        "services": services,
+    }
+
+
+@router.patch("/companion/services/{service_id}/availability")
+async def set_service_availability(
+    service_id: str,
+    data: CompanionServiceAvailability,
+    request: Request,
+    current_user: dict = Depends(get_current_user),
+):
+    """Quick toggle: mark one service available now / not available."""
+    db = request.scope["env"].DB
+    user_id = current_user["id"]
+    _require_companion(current_user)
+
+    services, _ = await _load_services(db, user_id)
+    services = [_normalize_item(s, i) for i, s in enumerate(services)]
+
+    target = next((s for s in services if s["id"] == service_id), None)
+    if target is None:
+        raise HTTPException(status_code=404, detail="Service not found")
+
+    target["is_available"] = data.is_available
+    target["isAvailable"] = data.is_available
+    await _save_services(db, user_id, services)
+
+    return {
+        "message": "Service availability updated",
+        "service": target,
         "services": services,
     }
 

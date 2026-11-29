@@ -90,6 +90,23 @@
 # # #             names.append(n)
 # # #     return names
 # # #
+
+def _to_bool(v, default: bool = True) -> bool:
+    """Per-service availability flag; missing/blank means available."""
+    if v is None:
+        return default
+    if isinstance(v, bool):
+        return v
+    if isinstance(v, (int, float)):
+        return v != 0
+    t = str(v).strip().lower()
+    if t in ("0", "false", "no", "off", "n", "unavailable", "not_available"):
+        return False
+    if t in ("1", "true", "yes", "on", "y", "available"):
+        return True
+    return default
+
+
 # # # def _normalize_services(raw_services, fallback_price=1500):
 # # #     services = _parse_json_list(raw_services, [])
 # # #     result = []
@@ -1651,6 +1668,11 @@ def _normalize_services(raw_services, fallback_price=0):
             if not isinstance(available_time, dict):
                 available_time = {}
 
+            is_available = _to_bool(
+                item.get("is_available")
+                if item.get("is_available") is not None
+                else item.get("isAvailable")
+            )
         else:
             name = str(item)
             price = int(fallback_price or 0)
@@ -1660,6 +1682,7 @@ def _normalize_services(raw_services, fallback_price=0):
             locations = []
             interests = []
             available_time = {}
+            is_available = True
 
         result.append({
             "id": sid,
@@ -1672,6 +1695,8 @@ def _normalize_services(raw_services, fallback_price=0):
             "interests": interests,
             "available_time": available_time,
             "availableTime": available_time,
+            "is_available": is_available,
+            "isAvailable": is_available,
         })
 
     return result
@@ -1721,7 +1746,10 @@ def _row_to_person(
     except (TypeError, ValueError):
         price = 0
 
-    services = _normalize_services(r.get("services"), price)
+    all_services = _normalize_services(r.get("services"), price)
+    # Finders only see services the companion has switched on
+    services = [sv for sv in all_services if sv.get("is_available", True)]
+    all_services_off = bool(all_services) and not services
 
     tags = [s["name"] for s in services]
     interests = _parse_json_list(r.get("interests"), tags)
@@ -1772,6 +1800,7 @@ def _row_to_person(
         "availableTime": r.get("available_time") or "",
         "availability": r.get("available_time") or "",
         "services": services,
+        "allServicesOff": all_services_off,
         "preferred_locations": preferred_locations,
         "preferredLocations": preferred_locations,
         "rating_avg": float(r.get("rating_avg") or 0),
@@ -1886,6 +1915,7 @@ async def people_feed(data: FeedRequest, request: Request):
         )
         for r, dist in raw
     ]
+    people = [p for p in people if not p.get("allServicesOff")]
 
     filtered, used_radius = _apply_radius(people, data.radius_km, expand)
 
@@ -1978,6 +2008,7 @@ async def browse_people(
         )
         for r in raw_rows
     ]
+    people = [p for p in people if not p.get("allServicesOff")]
 
     return {"count": len(people), "people": people}
 
