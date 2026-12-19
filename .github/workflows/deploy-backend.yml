@@ -6,34 +6,157 @@ on:
     paths:
       - 'backend/**'
       - '.github/workflows/deploy-backend.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-backend
+  cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: backend
 
 jobs:
-  deploy:
+  # 1) Validate code (fails fast)
+  check:
+    name: Check
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: backend
-
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Setup Python
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
 
-      - name: Install uv
-        uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@v5
 
       - name: Install dependencies
         run: uv sync
 
+      - name: Syntax check
+        run: uv run python -m compileall -q app
+
+  # 2) Database: make sure required tables exist (needs check)
+  migrate:
+    name: Migrate D1
+    runs-on: ubuntu-latest
+    needs: check
+    steps:
+      - uses: actions/checkout@v4
+
       - name: Install Wrangler
         run: npm install -g wrangler@latest
 
-      - name: Deploy to Cloudflare Workers
-        run: wrangler deploy
+      - name: Ensure otp_codes table
+        run: |
+          wrangler d1 execute DB --remote --command "CREATE TABLE IF NOT EXISTS otp_codes (id TEXT PRIMARY KEY, mobile TEXT NOT NULL, purpose TEXT NOT NULL, code_hash TEXT NOT NULL, expires_at TEXT NOT NULL, attempts INTEGER DEFAULT 0, consumed INTEGER DEFAULT 0, created_at TEXT DEFAULT CURRENT_TIMESTAMP);"
+          wrangler d1 execute DB --remote --command "CREATE INDEX IF NOT EXISTS idx_otp_mobile_purpose ON otp_codes (mobile, purpose, consumed);"
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Apply migration files (if any)
+        run: |
+          if [ -d migrations ] && ls migrations/*.sql >/dev/null 2>&1; then
+            wrangler d1 migrations apply DB --remote
+          else
+            echo "No migrations/ folder, skipping"
+          fi
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+  # 3) Deploy Worker (needs migrate)
+  deploy:
+    name: Deploy Worker
+    runs-on: ubuntu-latest
+    needs: migrate
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - uses: astral-sh/setup-uv@v5
+
+      - name: Install dependencies
+        run: uv sync
+
+      # Python Workers: pywrangler (from workers-py) vendors fastapi/pydantic, then deploys
+      - name: Deploy to Cloudflare Workers
+        run: uv run pywrangler deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+  # 4) Push all app secrets to the Worker (needs deploy)
+  secrets:
+    name: Sync Worker secrets
+    runs-on: ubuntu-latest
+    needs: deploy
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Wrangler
+        run: npm install -g wrangler@latest
+
+      - name: Upload secrets (empty ones are skipped)
+        run: |
+          jq -n '{
+            WHATSAPP_ENV:             env.WHATSAPP_ENV,
+            WHATSAPP_TOKEN:           env.WHATSAPP_TOKEN,
+            WHATSAPP_PHONE_NUMBER_ID: env.WHATSAPP_PHONE_NUMBER_ID,
+            WHATSAPP_OTP_TEMPLATE:    env.WHATSAPP_OTP_TEMPLATE,
+            WHATSAPP_OTP_LANG:        env.WHATSAPP_OTP_LANG,
+            WHATSAPP_VERIFY_TOKEN:    env.WHATSAPP_VERIFY_TOKEN,
+            CASHFREE_APP_ID:          env.CASHFREE_APP_ID,
+            CASHFREE_SECRET_KEY:      env.CASHFREE_SECRET_KEY,
+            CASHFREE_ENV:             env.CASHFREE_ENV,
+            CASHFREE_API_VERSION:     env.CASHFREE_API_VERSION,
+            MAPBOX_TOKEN:             env.MAPBOX_TOKEN,
+            ADMIN_USER_IDS:           env.ADMIN_USER_IDS
+          } | with_entries(select(.value != null and .value != ""))' > /tmp/secrets.json
+
+          echo "Uploading $(jq 'length' /tmp/secrets.json) secrets"
+          wrangler secret bulk /tmp/secrets.json
+          rm -f /tmp/secrets.json
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WHATSAPP_ENV: ${{ secrets.WHATSAPP_ENV }}
+          WHATSAPP_TOKEN: ${{ secrets.WHATSAPP_TOKEN }}
+          WHATSAPP_PHONE_NUMBER_ID: ${{ secrets.WHATSAPP_PHONE_NUMBER_ID }}
+          WHATSAPP_OTP_TEMPLATE: ${{ secrets.WHATSAPP_OTP_TEMPLATE }}
+          WHATSAPP_OTP_LANG: ${{ secrets.WHATSAPP_OTP_LANG }}
+          WHATSAPP_VERIFY_TOKEN: ${{ secrets.WHATSAPP_VERIFY_TOKEN }}
+          CASHFREE_APP_ID: ${{ secrets.CASHFREE_APP_ID }}
+          CASHFREE_SECRET_KEY: ${{ secrets.CASHFREE_SECRET_KEY }}
+          CASHFREE_ENV: ${{ secrets.CASHFREE_ENV }}
+          CASHFREE_API_VERSION: ${{ secrets.CASHFREE_API_VERSION }}
+          MAPBOX_TOKEN: ${{ secrets.MAPBOX_TOKEN }}
+          ADMIN_USER_IDS: ${{ secrets.ADMIN_USER_IDS }}
+
+  # 5) Verify live deployment (needs secrets)
+  smoke-test:
+    name: Smoke test
+    runs-on: ubuntu-latest
+    needs: secrets
+    steps:
+      - name: Health check
+        working-directory: .
+        run: |
+          for i in 1 2 3 4 5; do
+            code=$(curl -s -o /dev/null -w "%{http_code}" "${{ vars.API_BASE_URL }}/health" || true)
+            echo "Attempt $i: HTTP $code"
+            [ "$code" = "200" ] && exit 0
+            sleep 5
+          done
+          echo "Health check failed"; exit 1
+
+      - name: WhatsApp webhook verify
+        working-directory: .
+        run: |
+          out=$(curl -s "${{ vars.API_BASE_URL }}/api/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=${{ secrets.WHATSAPP_VERIFY_TOKEN }}&hub.challenge=ci-ok")
+          [ "$out" = "ci-ok" ] || { echo "Webhook verify failed: $out"; exit 1; }
